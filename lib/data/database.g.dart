@@ -737,8 +737,37 @@ class $DebtsTable extends Debts with TableInfo<$DebtsTable, Debt> {
     requiredDuringInsert: false,
     defaultValue: const Constant(''),
   );
+  static const VerificationMeta _forgivenAmountMeta = const VerificationMeta('forgivenAmount');
   @override
-  List<GeneratedColumn> get $columns => [id, kind, person, openingAmount, startedAt, dueAt, note];
+  late final GeneratedColumn<int> forgivenAmount = GeneratedColumn<int>(
+    'forgiven_amount',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _forgivenAtMeta = const VerificationMeta('forgivenAt');
+  @override
+  late final GeneratedColumn<DateTime> forgivenAt = GeneratedColumn<DateTime>(
+    'forgiven_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    kind,
+    person,
+    openingAmount,
+    startedAt,
+    dueAt,
+    note,
+    forgivenAmount,
+    forgivenAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -776,6 +805,18 @@ class $DebtsTable extends Debts with TableInfo<$DebtsTable, Debt> {
     if (data.containsKey('note')) {
       context.handle(_noteMeta, note.isAcceptableOrUnknown(data['note']!, _noteMeta));
     }
+    if (data.containsKey('forgiven_amount')) {
+      context.handle(
+        _forgivenAmountMeta,
+        forgivenAmount.isAcceptableOrUnknown(data['forgiven_amount']!, _forgivenAmountMeta),
+      );
+    }
+    if (data.containsKey('forgiven_at')) {
+      context.handle(
+        _forgivenAtMeta,
+        forgivenAt.isAcceptableOrUnknown(data['forgiven_at']!, _forgivenAtMeta),
+      );
+    }
     return context;
   }
 
@@ -806,6 +847,14 @@ class $DebtsTable extends Debts with TableInfo<$DebtsTable, Debt> {
         data['${effectivePrefix}due_at'],
       ),
       note: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}note'])!,
+      forgivenAmount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}forgiven_amount'],
+      )!,
+      forgivenAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}forgiven_at'],
+      ),
     );
   }
 
@@ -829,6 +878,11 @@ class Debt extends DataClass implements Insertable<Debt> {
   final DateTime startedAt;
   final DateTime? dueAt;
   final String note;
+
+  /// What the lender let the user keep. No money moves when that happens, so
+  /// it has no entry and is neither a payment nor income.
+  final int forgivenAmount;
+  final DateTime? forgivenAt;
   const Debt({
     required this.id,
     required this.kind,
@@ -837,6 +891,8 @@ class Debt extends DataClass implements Insertable<Debt> {
     required this.startedAt,
     this.dueAt,
     required this.note,
+    required this.forgivenAmount,
+    this.forgivenAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -852,6 +908,10 @@ class Debt extends DataClass implements Insertable<Debt> {
       map['due_at'] = Variable<DateTime>(dueAt);
     }
     map['note'] = Variable<String>(note);
+    map['forgiven_amount'] = Variable<int>(forgivenAmount);
+    if (!nullToAbsent || forgivenAt != null) {
+      map['forgiven_at'] = Variable<DateTime>(forgivenAt);
+    }
     return map;
   }
 
@@ -864,6 +924,8 @@ class Debt extends DataClass implements Insertable<Debt> {
       startedAt: Value(startedAt),
       dueAt: dueAt == null && nullToAbsent ? const Value.absent() : Value(dueAt),
       note: Value(note),
+      forgivenAmount: Value(forgivenAmount),
+      forgivenAt: forgivenAt == null && nullToAbsent ? const Value.absent() : Value(forgivenAt),
     );
   }
 
@@ -877,6 +939,8 @@ class Debt extends DataClass implements Insertable<Debt> {
       startedAt: serializer.fromJson<DateTime>(json['startedAt']),
       dueAt: serializer.fromJson<DateTime?>(json['dueAt']),
       note: serializer.fromJson<String>(json['note']),
+      forgivenAmount: serializer.fromJson<int>(json['forgivenAmount']),
+      forgivenAt: serializer.fromJson<DateTime?>(json['forgivenAt']),
     );
   }
   @override
@@ -890,6 +954,8 @@ class Debt extends DataClass implements Insertable<Debt> {
       'startedAt': serializer.toJson<DateTime>(startedAt),
       'dueAt': serializer.toJson<DateTime?>(dueAt),
       'note': serializer.toJson<String>(note),
+      'forgivenAmount': serializer.toJson<int>(forgivenAmount),
+      'forgivenAt': serializer.toJson<DateTime?>(forgivenAt),
     };
   }
 
@@ -901,6 +967,8 @@ class Debt extends DataClass implements Insertable<Debt> {
     DateTime? startedAt,
     Value<DateTime?> dueAt = const Value.absent(),
     String? note,
+    int? forgivenAmount,
+    Value<DateTime?> forgivenAt = const Value.absent(),
   }) => Debt(
     id: id ?? this.id,
     kind: kind ?? this.kind,
@@ -909,6 +977,8 @@ class Debt extends DataClass implements Insertable<Debt> {
     startedAt: startedAt ?? this.startedAt,
     dueAt: dueAt.present ? dueAt.value : this.dueAt,
     note: note ?? this.note,
+    forgivenAmount: forgivenAmount ?? this.forgivenAmount,
+    forgivenAt: forgivenAt.present ? forgivenAt.value : this.forgivenAt,
   );
   Debt copyWithCompanion(DebtsCompanion data) {
     return Debt(
@@ -919,6 +989,8 @@ class Debt extends DataClass implements Insertable<Debt> {
       startedAt: data.startedAt.present ? data.startedAt.value : this.startedAt,
       dueAt: data.dueAt.present ? data.dueAt.value : this.dueAt,
       note: data.note.present ? data.note.value : this.note,
+      forgivenAmount: data.forgivenAmount.present ? data.forgivenAmount.value : this.forgivenAmount,
+      forgivenAt: data.forgivenAt.present ? data.forgivenAt.value : this.forgivenAt,
     );
   }
 
@@ -931,13 +1003,25 @@ class Debt extends DataClass implements Insertable<Debt> {
           ..write('openingAmount: $openingAmount, ')
           ..write('startedAt: $startedAt, ')
           ..write('dueAt: $dueAt, ')
-          ..write('note: $note')
+          ..write('note: $note, ')
+          ..write('forgivenAmount: $forgivenAmount, ')
+          ..write('forgivenAt: $forgivenAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, kind, person, openingAmount, startedAt, dueAt, note);
+  int get hashCode => Object.hash(
+    id,
+    kind,
+    person,
+    openingAmount,
+    startedAt,
+    dueAt,
+    note,
+    forgivenAmount,
+    forgivenAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -948,7 +1032,9 @@ class Debt extends DataClass implements Insertable<Debt> {
           other.openingAmount == this.openingAmount &&
           other.startedAt == this.startedAt &&
           other.dueAt == this.dueAt &&
-          other.note == this.note);
+          other.note == this.note &&
+          other.forgivenAmount == this.forgivenAmount &&
+          other.forgivenAt == this.forgivenAt);
 }
 
 class DebtsCompanion extends UpdateCompanion<Debt> {
@@ -959,6 +1045,8 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
   final Value<DateTime> startedAt;
   final Value<DateTime?> dueAt;
   final Value<String> note;
+  final Value<int> forgivenAmount;
+  final Value<DateTime?> forgivenAt;
   const DebtsCompanion({
     this.id = const Value.absent(),
     this.kind = const Value.absent(),
@@ -967,6 +1055,8 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
     this.startedAt = const Value.absent(),
     this.dueAt = const Value.absent(),
     this.note = const Value.absent(),
+    this.forgivenAmount = const Value.absent(),
+    this.forgivenAt = const Value.absent(),
   });
   DebtsCompanion.insert({
     this.id = const Value.absent(),
@@ -976,6 +1066,8 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
     required DateTime startedAt,
     this.dueAt = const Value.absent(),
     this.note = const Value.absent(),
+    this.forgivenAmount = const Value.absent(),
+    this.forgivenAt = const Value.absent(),
   }) : kind = Value(kind),
        person = Value(person),
        startedAt = Value(startedAt);
@@ -987,6 +1079,8 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
     Expression<DateTime>? startedAt,
     Expression<DateTime>? dueAt,
     Expression<String>? note,
+    Expression<int>? forgivenAmount,
+    Expression<DateTime>? forgivenAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -996,6 +1090,8 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
       if (startedAt != null) 'started_at': startedAt,
       if (dueAt != null) 'due_at': dueAt,
       if (note != null) 'note': note,
+      if (forgivenAmount != null) 'forgiven_amount': forgivenAmount,
+      if (forgivenAt != null) 'forgiven_at': forgivenAt,
     });
   }
 
@@ -1007,6 +1103,8 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
     Value<DateTime>? startedAt,
     Value<DateTime?>? dueAt,
     Value<String>? note,
+    Value<int>? forgivenAmount,
+    Value<DateTime?>? forgivenAt,
   }) {
     return DebtsCompanion(
       id: id ?? this.id,
@@ -1016,6 +1114,8 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
       startedAt: startedAt ?? this.startedAt,
       dueAt: dueAt ?? this.dueAt,
       note: note ?? this.note,
+      forgivenAmount: forgivenAmount ?? this.forgivenAmount,
+      forgivenAt: forgivenAt ?? this.forgivenAt,
     );
   }
 
@@ -1043,6 +1143,12 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
     if (note.present) {
       map['note'] = Variable<String>(note.value);
     }
+    if (forgivenAmount.present) {
+      map['forgiven_amount'] = Variable<int>(forgivenAmount.value);
+    }
+    if (forgivenAt.present) {
+      map['forgiven_at'] = Variable<DateTime>(forgivenAt.value);
+    }
     return map;
   }
 
@@ -1055,7 +1161,9 @@ class DebtsCompanion extends UpdateCompanion<Debt> {
           ..write('openingAmount: $openingAmount, ')
           ..write('startedAt: $startedAt, ')
           ..write('dueAt: $dueAt, ')
-          ..write('note: $note')
+          ..write('note: $note, ')
+          ..write('forgivenAmount: $forgivenAmount, ')
+          ..write('forgivenAt: $forgivenAt')
           ..write(')'))
         .toString();
   }
@@ -3577,6 +3685,8 @@ typedef $$DebtsTableCreateCompanionBuilder = DebtsCompanion Function({
   required DateTime startedAt,
   Value<DateTime?> dueAt,
   Value<String> note,
+  Value<int> forgivenAmount,
+  Value<DateTime?> forgivenAt,
 });
 typedef $$DebtsTableUpdateCompanionBuilder = DebtsCompanion Function({
   Value<int> id,
@@ -3586,6 +3696,8 @@ typedef $$DebtsTableUpdateCompanionBuilder = DebtsCompanion Function({
   Value<DateTime> startedAt,
   Value<DateTime?> dueAt,
   Value<String> note,
+  Value<int> forgivenAmount,
+  Value<DateTime?> forgivenAt,
 });
 
 final class $$DebtsTableReferences extends BaseReferences<_$AppDatabase, $DebtsTable, Debt> {
@@ -3636,6 +3748,12 @@ class $$DebtsTableFilterComposer extends Composer<_$AppDatabase, $DebtsTable> {
   ColumnFilters<String> get note =>
       $composableBuilder(column: $table.note, builder: (column) => ColumnFilters(column));
 
+  ColumnFilters<int> get forgivenAmount =>
+      $composableBuilder(column: $table.forgivenAmount, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get forgivenAt =>
+      $composableBuilder(column: $table.forgivenAt, builder: (column) => ColumnFilters(column));
+
   Expression<bool> entriesRefs(Expression<bool> Function($$EntriesTableFilterComposer f) f) {
     final $$EntriesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -3685,6 +3803,14 @@ class $$DebtsTableOrderingComposer extends Composer<_$AppDatabase, $DebtsTable> 
 
   ColumnOrderings<String> get note =>
       $composableBuilder(column: $table.note, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get forgivenAmount => $composableBuilder(
+    column: $table.forgivenAmount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get forgivenAt =>
+      $composableBuilder(column: $table.forgivenAt, builder: (column) => ColumnOrderings(column));
 }
 
 class $$DebtsTableAnnotationComposer extends Composer<_$AppDatabase, $DebtsTable> {
@@ -3714,6 +3840,12 @@ class $$DebtsTableAnnotationComposer extends Composer<_$AppDatabase, $DebtsTable
 
   GeneratedColumn<String> get note =>
       $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<int> get forgivenAmount =>
+      $composableBuilder(column: $table.forgivenAmount, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get forgivenAt =>
+      $composableBuilder(column: $table.forgivenAt, builder: (column) => column);
 
   Expression<T> entriesRefs<T extends Object>(
     Expression<T> Function($$EntriesTableAnnotationComposer a) f,
@@ -3768,6 +3900,8 @@ class $$DebtsTableTableManager
                 Value<DateTime> startedAt = const Value.absent(),
                 Value<DateTime?> dueAt = const Value.absent(),
                 Value<String> note = const Value.absent(),
+                Value<int> forgivenAmount = const Value.absent(),
+                Value<DateTime?> forgivenAt = const Value.absent(),
               }) => DebtsCompanion(
                 id: id,
                 kind: kind,
@@ -3776,6 +3910,8 @@ class $$DebtsTableTableManager
                 startedAt: startedAt,
                 dueAt: dueAt,
                 note: note,
+                forgivenAmount: forgivenAmount,
+                forgivenAt: forgivenAt,
               ),
           createCompanionCallback:
               ({
@@ -3786,6 +3922,8 @@ class $$DebtsTableTableManager
                 required DateTime startedAt,
                 Value<DateTime?> dueAt = const Value.absent(),
                 Value<String> note = const Value.absent(),
+                Value<int> forgivenAmount = const Value.absent(),
+                Value<DateTime?> forgivenAt = const Value.absent(),
               }) => DebtsCompanion.insert(
                 id: id,
                 kind: kind,
@@ -3794,6 +3932,8 @@ class $$DebtsTableTableManager
                 startedAt: startedAt,
                 dueAt: dueAt,
                 note: note,
+                forgivenAmount: forgivenAmount,
+                forgivenAt: forgivenAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(

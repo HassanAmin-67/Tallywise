@@ -8,6 +8,7 @@ import 'package:expense_tracker/core/period.dart';
 import 'package:expense_tracker/data/backup.dart';
 import 'package:expense_tracker/data/database.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
 
 void main() {
   late AppDatabase db;
@@ -269,6 +270,73 @@ PRAGMA user_version = 1;
       startedAt: DateTime(2026),
     );
     expect((await old.watchBalances().first).single.balance, 800);
+  });
+
+  test('forgiven money is a gift: no balance change, no income, and undoable', () async {
+    final at = DateTime(2026, 1, 1);
+    final id = await db.saveDebt(
+      kind: DebtKind.borrowed,
+      person: 'Dania',
+      amount: 5000,
+      accountId: cash,
+      startedAt: at,
+    );
+    await db.payDebt(debtId: id, amount: 2000, accountId: cash, occurredAt: at);
+    final before = await balances();
+    await db.forgiveDebt(id, DateTime(2026, 2, 3));
+    var d = await debt(id);
+    expect((d.remaining, d.settled, d.forgiven, d.isSettled), (0, 2000, 3000, true));
+    expect(d.debt.forgivenAt, DateTime(2026, 2, 3));
+    expect(await balances(), before);
+    expect(await totals(), (0, 0));
+    await expectLater(
+      db.payDebt(debtId: id, amount: 1, accountId: cash, occurredAt: at),
+      throwsArgumentError,
+    );
+
+    final other = AppDatabase(NativeDatabase.memory());
+    addTearDown(other.close);
+    await importBackup(other, await exportBackup(db));
+    expect((await other.watchDebts().first).single.forgiven, 3000);
+
+    await db.unforgiveDebt(id);
+    d = await debt(id);
+    expect((d.remaining, d.forgiven), (3000, 0));
+
+    final lent = await db.saveDebt(
+      kind: DebtKind.lent,
+      person: 'Ali',
+      amount: 5,
+      accountId: cash,
+      startedAt: at,
+    );
+    await expectLater(db.forgiveDebt(lent, at), throwsArgumentError);
+  });
+
+  test('upgrading a version 3 database keeps its debts', () async {
+    // Version 3 is version 4 without the two gift columns.
+    final raw = sqlite3.openInMemory();
+    final v4 = AppDatabase(NativeDatabase.opened(raw, closeUnderlyingOnClose: false));
+    await v4.completeSetup(name: 'Sam', currencyCode: 'INR', cash: 1000, bank: 0);
+    final account = (await v4.watchBalances().first).first.account.id;
+    final id = await v4.saveDebt(
+      kind: DebtKind.borrowed,
+      person: 'Dania',
+      amount: 500,
+      accountId: account,
+      startedAt: DateTime(2026),
+    );
+    await v4.close();
+    raw.execute('ALTER TABLE debts DROP COLUMN forgiven_amount');
+    raw.execute('ALTER TABLE debts DROP COLUMN forgiven_at');
+    raw.execute('PRAGMA user_version = 3');
+
+    final upgraded = AppDatabase(NativeDatabase.opened(raw));
+    addTearDown(upgraded.close);
+    expect((await upgraded.watchDebts().first).single.remaining, 500);
+    expect((await upgraded.watchBalances().first).first.balance, 1500);
+    await upgraded.forgiveDebt(id, DateTime(2026));
+    expect((await upgraded.watchDebts().first).single.isSettled, isTrue);
   });
 
   test('repeating entries keep their day and catch up once', () async {

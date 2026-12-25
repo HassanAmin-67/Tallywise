@@ -77,6 +77,11 @@ class Debts extends Table {
   DateTimeColumn get startedAt => dateTime()();
   DateTimeColumn get dueAt => dateTime().nullable()();
   TextColumn get note => text().withDefault(const Constant(''))();
+
+  /// What the lender let the user keep. No money moves when that happens, so
+  /// it has no entry and is neither a payment nor income.
+  IntColumn get forgivenAmount => integer().withDefault(const Constant(0))();
+  DateTimeColumn get forgivenAt => dateTime().nullable()();
 }
 
 /// A monthly spending limit. Without a category it covers all spending.
@@ -156,7 +161,8 @@ class DebtSummary {
   final Debt debt;
   final int total;
   final int settled;
-  int get remaining => total - settled;
+  int get forgiven => debt.forgivenAmount;
+  int get remaining => total - settled - forgiven;
   bool get isSettled => remaining <= 0;
 
   bool get isOverdue {
@@ -232,7 +238,7 @@ class AppDatabase extends _$AppDatabase {
   static const lastBackupKey = 'last_backup';
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -250,6 +256,11 @@ class AppDatabase extends _$AppDatabase {
       if (from < 3) {
         await m.createTable(budgets);
         await m.createTable(recurringItems);
+      }
+      // Before version 2 the table was only just created, with these columns.
+      if (from >= 2 && from < 4) {
+        await m.addColumn(debts, debts.forgivenAmount);
+        await m.addColumn(debts, debts.forgivenAt);
       }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
@@ -581,7 +592,7 @@ class AppDatabase extends _$AppDatabase {
         THEN e.amount END), 0) AS settled
     FROM debts d LEFT JOIN entries e ON e.debt_id = d.id
     GROUP BY d.id
-    ORDER BY total <= settled, d.due_at IS NULL, d.due_at, d.id
+    ORDER BY total <= settled + d.forgiven_amount, d.due_at IS NULL, d.due_at, d.id
     ''',
         readsFrom: {debts, entries},
       ).map(
@@ -635,7 +646,9 @@ class AppDatabase extends _$AppDatabase {
       debtId = id;
       final old = await _debt(id);
       if (old.debt.kind != kind) throw ArgumentError('The kind of a debt cannot change');
-      if (amount < old.settled) throw ArgumentError('More than this is already paid');
+      if (amount < old.settled + old.forgiven) {
+        throw ArgumentError('More than this is already covered');
+      }
       await (update(debts)..where((d) => d.id.equals(id))).write(row);
       await (delete(
         entries,
@@ -734,6 +747,24 @@ class AppDatabase extends _$AppDatabase {
       );
     }
   });
+
+  /// The lender lets the user keep what is left. Balances stay as they are.
+  Future<void> forgiveDebt(int debtId, DateTime at) => transaction(() async {
+    final d = await _debt(debtId);
+    if (d.debt.kind != DebtKind.borrowed) {
+      throw ArgumentError('Only borrowed money can become a gift to the user');
+    }
+    if (d.isSettled) return;
+    await _setForgiven(debtId, d.forgiven + d.remaining, at);
+  });
+
+  /// Undo for [forgiveDebt]: the amount is owed again.
+  Future<void> unforgiveDebt(int debtId) => _setForgiven(debtId, 0, null);
+
+  Future<void> _setForgiven(int debtId, int amount, DateTime? at) =>
+      (update(debts)..where((d) => d.id.equals(debtId))).write(
+        DebtsCompanion(forgivenAmount: Value(amount), forgivenAt: Value(at)),
+      );
 
   /// Removes a debt and every movement it caused.
   Future<void> deleteDebt(int id) => transaction(() async {

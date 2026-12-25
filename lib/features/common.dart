@@ -477,6 +477,15 @@ class _FormScaffoldState extends State<FormScaffold> {
   bool _changed = false;
 
   @override
+  void initState() {
+    super.initState();
+    // A message from the page before would lie on top of the save button.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_changed,
     onPopInvokedWithResult: (didPop, _) async {

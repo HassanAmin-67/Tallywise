@@ -160,7 +160,7 @@ class _ShellState extends ConsumerState<Shell> {
     );
     if (type == null || !context.mounted) return;
     if (type == EntryType.debtIn) {
-      openDebtForm(context);
+      await showDebtChoices(context, ref);
     } else {
       openEntryPage(context, type);
     }

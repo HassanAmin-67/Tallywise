@@ -165,6 +165,7 @@ void main() {
   testWidgets('borrow, repay part with interest, and see it on Home', (tester) async {
     await start(tester);
     await openAdd(tester, 'Debt');
+    await tapText(tester, 'I borrowed');
     await tester.enterText(find.widgetWithText(TextFormField, 'Amount'), '500');
     await tester.enterText(find.widgetWithText(TextFormField, 'Borrowed from'), 'Ali');
     await tapText(tester, 'Save');
@@ -184,6 +185,89 @@ void main() {
     expect(find.text(r'$6,290'), findsOneWidget);
     expect(find.text(r'$300'), findsOneWidget);
     expect(find.text(r'$10'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('paying someone back settles the debt, however it is entered', (tester) async {
+    await start(tester);
+    Finder field(String label) => find.widgetWithText(TextFormField, label);
+
+    await openAdd(tester, 'Debt');
+    await tapText(tester, 'I paid someone back');
+    expect(find.textContaining('You do not owe anyone'), findsOneWidget);
+
+    await openAdd(tester, 'Debt');
+    await tapText(tester, 'I borrowed');
+    await tester.enterText(field('Amount'), '500');
+    await tester.enterText(field('Borrowed from'), 'Dania');
+    await tapText(tester, 'Save');
+
+    // The direct way, for part of it.
+    await openAdd(tester, 'Debt');
+    await tapText(tester, 'I paid someone back');
+    expect(find.text('Who did you pay back?'), findsOneWidget);
+    await tapText(tester, 'Dania');
+    await tester.enterText(field('Amount'), '200');
+    await tapText(tester, 'Save');
+    expect(find.text(r'Saved. $300 left with Dania'), findsOneWidget);
+
+    // The mix-up: entered as lending, recognised as a repayment.
+    await openAdd(tester, 'Debt');
+    await tapText(tester, 'I lent');
+    await tester.enterText(field('Amount'), '300');
+    await tester.enterText(field('Lent to'), ' dania ');
+    await tapText(tester, 'Save');
+    expect(find.textContaining(r'You still owe Dania $300'), findsOneWidget);
+    await tapText(tester, 'Repayment');
+    expect(find.text('Repay Dania'), findsOneWidget);
+    await tapText(tester, 'Save');
+    expect(find.text('Settled with Dania'), findsOneWidget);
+    expect(find.text(r'$6,000'), findsOneWidget);
+    var debts = await db.watchDebts().first;
+    expect(debts.single.isSettled, isTrue);
+
+    // Really new money is still possible, and a settled debt does not ask.
+    await openAdd(tester, 'Debt');
+    await tapText(tester, 'I lent');
+    await tester.enterText(field('Amount'), '50');
+    await tester.enterText(field('Lent to'), 'Dania');
+    await tapText(tester, 'Save');
+    await openAdd(tester, 'Debt');
+    await tapText(tester, 'I borrowed');
+    await tester.enterText(field('Amount'), '20');
+    await tester.enterText(field('Borrowed from'), 'Dania');
+    await tapText(tester, 'Save');
+    await tapText(tester, 'New debt');
+    debts = await db.watchDebts().first;
+    expect(debts.where((d) => !d.isSettled).map((d) => d.remaining).toSet(), {5000, 2000});
+    await finish(tester);
+  });
+
+  testWidgets('a lender lets you keep the money', (tester) async {
+    await start(tester);
+    await openAdd(tester, 'Debt');
+    await tapText(tester, 'I borrowed');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Amount'), '500');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Borrowed from'), 'Dania');
+    await tapText(tester, 'Save');
+    await tapText(tester, 'You owe');
+    await tapText(tester, 'Dania');
+    await tapText(tester, 'They let me keep it');
+    await tapText(tester, 'It is a gift');
+    expect(find.text('Forgiven by Dania'), findsOneWidget);
+    expect(find.text('Gift from Dania'), findsOneWidget);
+    expect(find.text('Record a repayment'), findsNothing);
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.text('Gifts to you'), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.text(r'$6,500'), findsOneWidget);
+    await tapText(tester, 'You owe');
+    await tapText(tester, 'Dania');
+    await tester.tap(find.byTooltip('I owe this again'));
+    await settle(tester);
+    expect(find.text('left for you to repay'), findsOneWidget);
     await finish(tester);
   });
 
@@ -338,6 +422,7 @@ void main() {
     await start(tester, textScale: 2);
     for (final type in ['Expense', 'Income', 'Transfer', 'Debt']) {
       await openAdd(tester, type);
+      if (type == 'Debt') await tapText(tester, 'I lent');
       await tester.pageBack();
       await settle(tester);
     }

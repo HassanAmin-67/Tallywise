@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 const appName = 'Tallywise';
-const appVersion = '1.2.2';
+const appVersion = '1.3.0';
 
 const denim = Color(0xFF214670);
 const powder = Color(0xFFA6D0F2);
