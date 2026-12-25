@@ -169,11 +169,15 @@ class DebtsPage extends ConsumerWidget {
             ),
           ...section('You owe', open.where((d) => d.debt.kind == DebtKind.borrowed)),
           ...section('Owed to you', open.where((d) => d.debt.kind == DebtKind.lent)),
-          ...section(
-            'Gifts to you',
-            closed.where((d) => d.forgiven > 0),
-            amount: (d) => d.forgiven,
-          ),
+          for (final (title, kind) in const [
+            ('Gifts to you', DebtKind.borrowed),
+            ('Gifts from you', DebtKind.lent),
+          ])
+            ...section(
+              title,
+              closed.where((d) => d.forgiven > 0 && d.debt.kind == kind),
+              amount: (d) => d.forgiven,
+            ),
           ...section('Settled', closed.where((d) => d.forgiven == 0), showTotal: false),
         ],
       ),
@@ -270,7 +274,11 @@ class DebtPage extends ConsumerWidget {
                 FittedBox(child: Text(currency.format(d.remaining), style: text.displaySmall)),
                 Text(
                   d.isSettled
-                      ? (d.forgiven > 0 ? 'Forgiven by ${d.debt.person}' : 'Fully settled')
+                      ? (d.forgiven == 0
+                            ? 'Fully settled'
+                            : borrowed
+                            ? 'Forgiven by ${d.debt.person}'
+                            : 'You let ${d.debt.person} keep it')
                       : borrowed
                       ? 'left for you to repay'
                       : 'left for them to repay',
@@ -302,14 +310,12 @@ class DebtPage extends ConsumerWidget {
               onPressed: () => _push(context, PaymentForm(d)),
               child: Text(borrowed ? 'Record a repayment' : 'Record money received'),
             ),
-            if (borrowed) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () => _keepAsGift(context, ref, d),
-                icon: const Icon(Icons.card_giftcard, size: 20),
-                label: const Text('They let me keep it'),
-              ),
-            ],
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => _closeAsGift(context, ref, d),
+              icon: const Icon(Icons.card_giftcard, size: 20),
+              label: Text(borrowed ? 'They let me keep it' : 'Let them keep it'),
+            ),
           ],
           const SizedBox(height: 24),
           Text('History', style: text.titleMedium),
@@ -323,7 +329,7 @@ class DebtPage extends ConsumerWidget {
                 children: [
                   if (d.forgiven > 0)
                     ListTile(
-                      title: Text('Gift from ${d.debt.person}'),
+                      title: Text('Gift ${borrowed ? 'from' : 'to'} ${d.debt.person}'),
                       subtitle: Text(
                         'No longer owed'
                         '${d.debt.forgivenAt == null ? '' : ' · ${dayText(d.debt.forgivenAt!)}'}',
@@ -333,7 +339,7 @@ class DebtPage extends ConsumerWidget {
                         children: [
                           Text(currency.format(d.forgiven), style: text.titleMedium),
                           IconButton(
-                            tooltip: 'I owe this again',
+                            tooltip: borrowed ? 'I owe this again' : 'They owe this again',
                             icon: const Icon(Icons.undo),
                             onPressed: () => ref.read(dbProvider).unforgiveDebt(id),
                           ),
@@ -377,20 +383,25 @@ class DebtPage extends ConsumerWidget {
     _ => h.category?.name ?? h.entry.type.label,
   };
 
-  Future<void> _keepAsGift(BuildContext context, WidgetRef ref, DebtSummary d) async {
+  Future<void> _closeAsGift(BuildContext context, WidgetRef ref, DebtSummary d) async {
     final amount = ref.read(currencyProvider).format(d.remaining);
     final person = d.debt.person;
+    final borrowed = d.debt.kind == DebtKind.borrowed;
     final ok = await confirm(
       context,
-      title: 'Keep $amount as a gift?',
-      message:
-          'Choose this if $person does not want the money back. The debt closes as forgiven. '
-          'Your balance stays the same, and it is not counted as income.',
+      title: borrowed ? 'Keep $amount as a gift?' : 'Give $person $amount as a gift?',
+      message: borrowed
+          ? 'Choose this if $person does not want the money back. The debt closes as forgiven. '
+                'Your balance stays the same, and it is not counted as income.'
+          : 'Choose this if you do not want the money back. The debt closes as forgiven. '
+                'Your balance stays the same, and it is not counted as an expense.',
       action: 'It is a gift',
     );
     if (!ok) return;
     await ref.read(dbProvider).forgiveDebt(d.debt.id, DateTime.now());
-    if (context.mounted) showMessage(context, '$amount is now a gift from $person');
+    if (context.mounted) {
+      showMessage(context, '$amount is now a gift ${borrowed ? 'from' : 'to'} $person');
+    }
   }
 
   Future<void> _writeOff(BuildContext context, WidgetRef ref, DebtSummary d) async {

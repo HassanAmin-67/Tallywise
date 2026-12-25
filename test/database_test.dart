@@ -306,11 +306,16 @@ PRAGMA user_version = 1;
     final lent = await db.saveDebt(
       kind: DebtKind.lent,
       person: 'Ali',
-      amount: 5,
+      amount: 500,
       accountId: cash,
       startedAt: at,
     );
-    await expectLater(db.forgiveDebt(lent, at), throwsArgumentError);
+    final lentBefore = await balances();
+    await db.payDebt(debtId: lent, amount: 200, accountId: cash, occurredAt: at);
+    await db.forgiveDebt(lent, at);
+    expect(((await debt(lent)).remaining, (await debt(lent)).forgiven), (0, 300));
+    expect(await balances(), [lentBefore[0] + 200, lentBefore[1]]);
+    expect(await totals(), (0, 0));
   });
 
   test('upgrading a version 3 database keeps its debts', () async {

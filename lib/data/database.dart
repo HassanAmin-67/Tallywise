@@ -78,8 +78,8 @@ class Debts extends Table {
   DateTimeColumn get dueAt => dateTime().nullable()();
   TextColumn get note => text().withDefault(const Constant(''))();
 
-  /// What the lender let the user keep. No money moves when that happens, so
-  /// it has no entry and is neither a payment nor income.
+  /// What the lender let the borrower keep. No money moves when that happens,
+  /// so it has no entry and is neither a payment, income nor an expense.
   IntColumn get forgivenAmount => integer().withDefault(const Constant(0))();
   DateTimeColumn get forgivenAt => dateTime().nullable()();
 }
@@ -748,12 +748,11 @@ class AppDatabase extends _$AppDatabase {
     }
   });
 
-  /// The lender lets the user keep what is left. Balances stay as they are.
+  /// What is left becomes a gift, to the user or from them. Balances stay as
+  /// they are. For a loss that should count as an expense, see [writeOffDebt].
   Future<void> forgiveDebt(int debtId, DateTime at) => transaction(() async {
     final d = await _debt(debtId);
-    if (d.debt.kind != DebtKind.borrowed) {
-      throw ArgumentError('Only borrowed money can become a gift to the user');
-    }
+
     if (d.isSettled) return;
     await _setForgiven(debtId, d.forgiven + d.remaining, at);
   });

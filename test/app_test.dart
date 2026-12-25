@@ -271,6 +271,35 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('you let a borrower keep the money', (tester) async {
+    await start(tester);
+    await openAdd(tester, 'Debt');
+    await tapText(tester, 'I lent');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Amount'), '500');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Lent to'), 'Dania');
+    await tapText(tester, 'Save');
+    expect(find.text(r'$5,500'), findsOneWidget);
+    await tapText(tester, 'Owed to you');
+    await tapText(tester, 'Dania');
+    await tapText(tester, 'Let them keep it');
+    expect(find.textContaining('not counted as an expense'), findsOneWidget);
+    await tapText(tester, 'It is a gift');
+    expect(find.text('You let Dania keep it'), findsOneWidget);
+    expect(find.text('Gift to Dania'), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.text('Gifts from you'), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.text(r'$5,500'), findsOneWidget);
+    await tapText(tester, 'Owed to you');
+    await tapText(tester, 'Dania');
+    await tester.tap(find.byTooltip('They owe this again'));
+    await settle(tester);
+    expect(find.text('left for them to repay'), findsOneWidget);
+    await finish(tester);
+  });
+
   testWidgets('locks after time away and stays locked until unlocked', (tester) async {
     await start(tester);
     expect(find.text('Unlock'), findsNothing);
